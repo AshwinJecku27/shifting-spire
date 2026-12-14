@@ -9,6 +9,7 @@ const app = express();
 const server = http.createServer(app);
 const io = new Server(server);
 app.use(express.static(path.join(__dirname, 'public')));
+app.use('/three', express.static(path.join(__dirname, 'node_modules/three')));
 const PORT = process.env.PORT || 3000;
 
 // ---------- persistence ----------
@@ -20,7 +21,7 @@ setInterval(saveDb, 15000);
 const hashPw = (pw, salt) => crypto.scryptSync(pw, salt, 32).toString('hex');
 
 // ---------- constants ----------
-const W = 1200, H = 800, WALL = 40, DOOR = 120;
+const W = 1200, H = 800, WALL = 40, DOOR = 160;
 const CLASSES = {
   warrior: { hp: 160, mp: 60, spd: 3.6, atk: 20, range: 80, cd: 450, kind: 'melee' },
   ranger: { hp: 110, mp: 80, spd: 4.0, atk: 13, range: 0, cd: 380, kind: 'arrow' },
@@ -129,7 +130,7 @@ function doorsOf(cell) {
   if (cell === 0) d.w = 'town';
   return d;
 }
-const town = { id: 'town', cell: -1, theme: 'town', themeName: 'Spireside Town', tier: 0, mobs: [], items: [], proj: [], fx: [], pillars: [{ x: 600, y: 400, r: 60 }] };
+const town = { id: 'town', cell: -1, theme: 'town', themeName: 'Spireside Town', tier: 0, mobs: [], items: [], proj: [], fx: [], pillars: [{ x: 600, y: 230, r: 60 }] };
 rooms.town = town;
 for (let c = 0; c < 10; c++) cells[c] = newRoom(c).id;
 buildConns();
@@ -335,10 +336,10 @@ setInterval(() => {
     const doors = room.id === 'town' ? { e: 0 } : doorsOf(room.cell);
     const inDoorY = Math.abs(p.y - H / 2) < DOOR / 2, inDoorX = Math.abs(p.x - W / 2) < DOOR / 2;
     let go = null;
-    if (p.x < WALL + 4 && inDoorY && doors.w !== undefined) go = ['w', doors.w];
-    else if (p.x > W - WALL - 4 && inDoorY && doors.e !== undefined) go = ['e', doors.e];
-    else if (p.y < WALL + 4 && inDoorX && doors.n !== undefined) go = ['n', doors.n];
-    else if (p.y > H - WALL - 4 && inDoorX && doors.s !== undefined) go = ['s', doors.s];
+    if (p.x < WALL + 20 && inDoorY && doors.w !== undefined) go = ['w', doors.w];
+    else if (p.x > W - WALL - 20 && inDoorY && doors.e !== undefined) go = ['e', doors.e];
+    else if (p.y < WALL + 20 && inDoorX && doors.n !== undefined) go = ['n', doors.n];
+    else if (p.y > H - WALL - 20 && inDoorX && doors.s !== undefined) go = ['s', doors.s];
     if (go) {
       const dest = go[1] === 'town' ? 'town' : cells[go[1]];
       p.room = dest;
