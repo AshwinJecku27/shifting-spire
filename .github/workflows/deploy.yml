@@ -1,0 +1,33 @@
+name: Deploy to GitHub Pages
+on:
+  push:
+    branches: [claude/affectionate-dijkstra-5cuixd, main]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: { group: deploy-pages, cancel-in-progress: true }
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - run: npm ci
+      - name: Build site
+        run: |
+          mkdir -p dist/three/build dist/three/examples
+          cp -r public/* dist/
+          cp server.js node_modules/@supabase/supabase-js/dist/umd/supabase.js dist/
+          cp node_modules/three/build/three.module.js dist/three/build/
+          cp -r node_modules/three/examples/jsm dist/three/examples/
+          touch dist/.nojekyll
+      - name: Push to gh-pages
+        run: |
+          cd dist
+          git init -q -b gh-pages
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -qm "Deploy ${GITHUB_SHA::7}"
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}.git" gh-pages
