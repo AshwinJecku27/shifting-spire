@@ -27,7 +27,7 @@
     constructor() { super(); this.acks = {}; this.n = 0; }
     emit(e, d, cb) {
       const m = { e, d }; if (cb) { m.a = ++this.n; this.acks[m.a] = cb; }
-      if (e === 'auth') { lastAuth = { ...d, mode: 'login' }; if (cb) { const retry = (n) => setTimeout(() => { if (this.acks[m.a] && n > 0) { route(m); retry(n - 1); } }, 4000); retry(3); } }
+      if (e === 'auth') { lastAuth = { ...d }; const ocb = cb; cb = (r) => { if (r && r.ok) lastAuth.mode = 'login'; ocb && ocb(r); }; m.a = ++this.n; this.acks[m.a] = cb; if (cb) { const retry = (n) => setTimeout(() => { if (this.acks[m.a] && n > 0) { route(m); retry(n - 1); } }, 4000); retry(3); } }
       route(m);
     }
     recv(m) { if (m.e === '__ack') { const f = this.acks[m.a]; delete this.acks[m.a]; f && f(m.d); } else this._fire(m.e, m.d); }
@@ -46,25 +46,26 @@
     const timers = new Set();
     const si = (f, t) => { const id = setInterval(f, t); timers.add(id); return id; };
     const st = (f, t) => { const id = setTimeout(f, t); timers.add(id); return id; };
-    let lastSaved = dbText, pendingSave = null;
+    let lastSaved = dbText, pendingSave = null, saveT = 0, s;
     const mods = {
       express: Object.assign(() => ({ use() {} }), { static: () => 0 }),
       http: { createServer: () => ({ listen: (p, cb) => cb && cb() }) },
       path: { join: (...a) => a.join('/') },
       fs: { readFileSync: () => { if (!dbText) throw new Error('empty'); return dbText; },
-            writeFile: (f, d, cb) => { pendingSave = d; cb && cb(); } },
+            writeFile: (f, d, cb) => { pendingSave = d; clearTimeout(saveT); saveT = setTimeout(() => s.flushSave(), 400); cb && cb(); } },
       'socket.io': { Server: IoServer },
       crypto: { randomBytes: (n) => ({ toString: () => hex(n) }), scryptSync: (pw, s) => ({ toString: () => hash(pw, s) }) },
     };
     const code = await (await fetch('server.js')).text();
     new Function('require', '__dirname', 'process', 'setInterval', 'setTimeout', code)((m) => mods[m], '.', { env: {} }, si, st);
-    const s = { io: IoServer.inst, timers, remote: new Map(), outbox: {}, flush: null };
+    s = { io: IoServer.inst, timers, remote: new Map(), outbox: {}, flush: null };
     s.flushSave = async () => { if (pendingSave && pendingSave !== lastSaved) { const d = pendingSave; lastSaved = d; await saveDb(d); } };
     timers.add(setInterval(s.flushSave, 5000));
     // batch outgoing messages to remote players at ~12Hz, keeping only the newest 'state'
     timers.add(setInterval(() => {
       const o = s.outbox; s.outbox = {};
       if (Object.keys(o).length) ch.send({ type: 'broadcast', event: 's2c', payload: o });
+      if (Date.now() - (s.hbT || 0) > 1000) { s.hbT = Date.now(); ch.send({ type: 'broadcast', event: 'hb', payload: { f: cid } }); }
     }, 80));
     // local player
     const local = new SSock(cid);
@@ -107,13 +108,16 @@
   function elect() {
     const all = Object.values(ch.presenceState()).flat();
     if (!all.find((p) => p.cid === cid)) return;
-    const pool = all.filter((p) => p.vis).length ? all.filter((p) => p.vis) : all;
+    const alive = all.filter((p) => !dead.has(p.cid));
+    const pool0 = alive.filter((p) => p.vis).length ? alive.filter((p) => p.vis) : alive;
+    const pool = pool0.length ? pool0 : all;
+    if (!settled) return;
     pool.sort((a, b) => a.t - b.t || (a.cid < b.cid ? -1 : 1));
     const next = pool[0].cid;
     // disconnect remote players that left
     if (sim) for (const id of [...sim.remote.keys()]) if (!all.find((p) => p.cid === id)) { sim.remote.delete(id); sim.io._disconnect(id); }
     if (next === authority) return;
-    const prev = authority; authority = next;
+    const prev = authority; authority = next; electedAt = Date.now();
     electing = electing.then(async () => {
       if (authority === cid && !sim) await new Promise((r) => setTimeout(r, prev ? 1500 : 0)).then(startSim);
       else if (authority !== cid && sim) await stopSim();
@@ -130,10 +134,13 @@
       ch.on('broadcast', { event: 'c2s' }, ({ payload }) => { if (sim) remoteSock(payload.f).recv(payload.m); });
       ch.on('broadcast', { event: 's2c' }, ({ payload }) => { const box = payload[cid]; if (box) for (const m of box) socket.recv(m); });
       ch.on('presence', { event: 'sync' }, elect);
-      ch.subscribe((status) => { if (status === 'SUBSCRIBED') track(); else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') connErr = 'Could not reach the game servers (' + status + ')'; });
+      ch.on('broadcast', { event: 'hb' }, ({ payload }) => { lastHb[payload.f] = Date.now(); dead.delete(payload.f); });
+      ch.subscribe((status) => { if (status === 'SUBSCRIBED') { track(); setTimeout(() => { settled = true; elect(); }, 2500); } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') connErr = 'Could not reach the game servers (' + status + ')'; });
     }
     return new Promise((res, rej) => { readyWaiters.push(() => res('ok')); setTimeout(() => { if (!ready) rej(new Error(connErr || 'Connection timed out. Check your internet and reload.')); }, 15000); });
   }
-  let connErr = '';
+  let connErr = '', settled = false, electedAt = 0;
+  const dead = new Set(), lastHb = {};
+  setInterval(() => { if (!ch || !settled || !authority || authority === cid) return; const seen = Math.max(lastHb[authority] || 0, electedAt); if (Date.now() - seen > 4500) { dead.add(authority); elect(); } }, 1000);
   window.SpireNet = { socket, connect, get isSim() { return !!sim; } };
 })();
