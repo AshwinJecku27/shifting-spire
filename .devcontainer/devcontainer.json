@@ -1,0 +1,8 @@
+{
+  "name": "Shifting Spire",
+  "image": "mcr.microsoft.com/devcontainers/javascript-node:22",
+  "postCreateCommand": "npm install",
+  "postAttachCommand": "npm start",
+  "forwardPorts": [3000],
+  "portsAttributes": { "3000": { "label": "Shifting Spire", "onAutoForward": "openBrowser", "visibility": "public" } }
+}
