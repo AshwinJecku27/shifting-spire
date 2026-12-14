@@ -4,9 +4,9 @@ Real-time multiplayer PvPvE dungeon (Node + Socket.io + 2.5D canvas). 10 rooms r
 ## Play now
 **https://ashwinjecku27.github.io/shifting-spire/**
 
-Everyone types the same **world name**. The first person in becomes the host: the game server runs in their browser tab, and the world (accounts and gear) is saved in that browser. Friends connect to the host peer-to-peer. The host's tab must stay open and in front. Use the same host browser each time to keep progress.
+Accounts and the world are saved in Supabase (table `spire_kv`). Everyone connects through Supabase Realtime over secure websockets (port 443), so it works on strict networks. Nobody hosts: the game simulation runs on its own in one connected player's browser, and if that player leaves it moves to someone else.
 
-To update the site, copy `public/`, `server.js`, `node_modules/peerjs/dist/peerjs.min.js` and `three` (build + examples/jsm) to the `gh-pages` branch.
+To deploy, copy `public/`, `server.js`, `node_modules/@supabase/supabase-js/dist/umd/supabase.js` and `three` (build + examples/jsm) to the `gh-pages` branch.
 
 ## Dedicated server (optional)
 **Option A: Render (free, permanent URL):** sign in at render.com → New → Blueprint → pick this repo → Deploy. Share the URL with friends.
