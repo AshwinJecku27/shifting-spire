@@ -58,7 +58,7 @@ input{font:600 17px Rajdhani;padding:12px;border:1px solid #ffffff22;border-radi
 #ko b{font-size:80px;color:#ff3b5c;text-shadow:0 0 40px #ff3b5c}
 #help{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);font-size:12px;opacity:.5}
 </style>
-<script type="importmap">{"imports":{"three":"/three/build/three.module.js","three/addons/":"/three/examples/jsm/"}}</script>
+<script type="importmap">{"imports":{"three":"./three/build/three.module.js","three/addons/":"./three/examples/jsm/"}}</script>
 </head>
 <body>
 <canvas id="c"></canvas>
@@ -66,7 +66,7 @@ input{font:600 17px Rajdhani;padding:12px;border:1px solid #ffffff22;border-radi
 <div id="login"><div class="panel">
   <div class="h title">THE SHIFTING SPIRE</div>
   <div class="small" style="margin:6px 0 16px">Every five minutes the rooms rearrange themselves. If you die, you drop everything in your backpack.</div>
-  <input id="un" placeholder="Username" maxlength="16"><input id="pw" type="password" placeholder="Password">
+  <input id="world" placeholder="World name (share it with friends)" maxlength="24"><input id="un" placeholder="Username" maxlength="16"><input id="pw" type="password" placeholder="Password">
   <div id="regbox" style="display:none"><div class="h sec">CHOOSE YOUR CLASS</div><div class="classes" id="clsPick"></div></div>
   <div style="display:flex;gap:10px;justify-content:center;margin-top:12px"><button class="btn" id="loginBtn">ENTER</button><button class="btn alt" id="regBtn">NEW HERO</button></div>
   <div id="err" style="color:#ff5c77;margin-top:12px;font-weight:700"></div>
@@ -87,7 +87,8 @@ input{font:600 17px Rajdhani;padding:12px;border:1px solid #ffffff22;border-radi
 <div id="ko"><b class="h">FALLEN</b><div class="h">Your backpack spilled onto the floor. Respawning in town…</div></div>
 <div id="tip" class="panel"></div><div id="banner" class="h"></div>
 <div id="swap"><div class="panel" style="padding:26px;text-align:center"><div class="h" style="font-size:22px;color:var(--gold)">DRINK THE SWAP POTION</div><div class="small">Choose your new class</div><div class="classes" id="swapPick"></div><button class="btn alt" onclick="document.getElementById('swap').style.display='none'">CANCEL</button></div></div>
-<script src="/socket.io/socket.io.js"></script>
+<script src="peerjs.min.js"></script>
+<script src="net.js"></script>
 <script type="module">
 import * as THREE from 'three';
 import {EffectComposer} from 'three/addons/postprocessing/EffectComposer.js';
@@ -108,12 +109,13 @@ const TH={
 };
 const SE={weapon:'🗡️',offhand:'🛡️',helmet:'⛑️',chest:'🥋',legs:'👖'};
 let regCls='warrior',S=null,me=null,self=null,myId=null,curRoom=null;
-const sock=io();
+const sock=SpireNet.socket;$('world').value=localStorage.getItem('spire-world')||'';
 for(const k in CLS){const d=document.createElement('div');d.className='cls'+(k==='warrior'?' sel':'');d.innerHTML=`<div style="font-size:24px">${CLS[k].e}</div><b class="h">${k.toUpperCase()}</b><div class="small">${CLS[k].d}</div>`;d.onclick=()=>{regCls=k;document.querySelectorAll('#clsPick .cls').forEach(x=>x.classList.remove('sel'));d.classList.add('sel')};$('clsPick').append(d)}
-function auth(mode){if(mode==='register'&&$('regbox').style.display==='none'){$('regbox').style.display='block';return}$('err').textContent='';
- sock.emit('auth',{name:$('un').value,pw:$('pw').value,mode,cls:regCls},r=>{if(r.err)return $('err').textContent=r.err;myId=r.id;$('login').style.display='none';$('hud').style.display='block'})}
+async function auth(mode){if(mode==='register'&&$('regbox').style.display==='none'){$('regbox').style.display='block';return}$('err').textContent='Connecting…';
+ try{const role=await SpireNet.connect($('world').value);localStorage.setItem('spire-world',$('world').value);if(role==='host')setTimeout(()=>sock._fire('chat',{sys:true,text:'👑 You are HOSTING this world. Keep this tab open and in front, or your friends get disconnected.'}),500)}catch(e){return $('err').textContent=e.message}
+ $('err').textContent='';sock.emit('auth',{name:$('un').value,pw:$('pw').value,mode,cls:regCls},r=>{if(r.err)return $('err').textContent=r.err;myId=r.id;$('login').style.display='none';$('hud').style.display='block'})}
 $('loginBtn').onclick=()=>auth('login');$('regBtn').onclick=()=>auth('register');$('pw').onkeydown=e=>{if(e.key==='Enter')auth('login')};
-sock.on('disconnect',()=>{$('login').style.display='flex';$('hud').style.display='none';$('err').textContent='Disconnected. Log in again.'});
+sock.on('disconnect',()=>{$('login').style.display='flex';$('hud').style.display='none';$('err').textContent='Lost connection to the host. Reload the page to reconnect.'});
 const esc=t=>String(t).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'})[c]);
 function banner(t,sub=''){const b=$('banner');b.innerHTML=esc(t)+(sub?`<small>${esc(sub)}</small>`:'');b.classList.remove('on');void b.offsetWidth;b.classList.add('on');clearTimeout(banner.t);banner.t=setTimeout(()=>b.classList.remove('on'),2400)}
 sock.on('chat',m=>{const d=document.createElement('div');d.innerHTML=m.sys?`<i style="color:#f5c66b">${esc(m.text)}</i>`:`<b style="color:#c4b8ff">${esc(m.name)}:</b> ${esc(m.text)}`;$('chat').append(d);while($('chat').children.length>7)$('chat').firstChild.remove()});
