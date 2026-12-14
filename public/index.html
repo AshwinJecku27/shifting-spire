@@ -111,10 +111,11 @@ const SE={weapon:'🗡️',offhand:'🛡️',helmet:'⛑️',chest:'🥋',legs:'
 let regCls='warrior',S=null,me=null,self=null,myId=null,curRoom=null;
 const sock=SpireNet.socket;
 for(const k in CLS){const d=document.createElement('div');d.className='cls'+(k==='warrior'?' sel':'');d.innerHTML=`<div style="font-size:24px">${CLS[k].e}</div><b class="h">${k.toUpperCase()}</b><div class="small">${CLS[k].d}</div>`;d.onclick=()=>{regCls=k;document.querySelectorAll('#clsPick .cls').forEach(x=>x.classList.remove('sel'));d.classList.add('sel')};$('clsPick').append(d)}
-async function auth(mode){if(mode==='register'&&$('regbox').style.display==='none'){$('regbox').style.display='block';return}$('err').textContent='Connecting…';
+async function auth(mode){$('err').textContent='Connecting…';
  try{await SpireNet.connect()}catch(e){return $('err').textContent=e.message}
- $('err').textContent='';sock.emit('auth',{name:$('un').value,pw:$('pw').value,mode,cls:regCls},r=>{if(r.err)return $('err').textContent=r.err;myId=r.id;$('login').style.display='none';$('hud').style.display='block'})}
-$('loginBtn').onclick=()=>auth('login');$('regBtn').onclick=()=>auth('register');$('pw').onkeydown=e=>{if(e.key==='Enter')auth('login')};
+ $('err').textContent='';sock.emit('auth',{name:$('un').value,pw:$('pw').value,mode,cls:regCls},r=>{if(r.err)return $('err').textContent=r.err+(r.err.startsWith('Wrong')?' (new here? click NEW HERO)':'');myId=r.id;$('login').style.display='none';$('hud').style.display='block'})}
+let regMode=false;const setMode=r=>{regMode=r;$('regbox').style.display=r?'block':'none';$('loginBtn').textContent=r?'CREATE HERO':'LOG IN';$('regBtn').textContent=r?'I HAVE AN ACCOUNT':'NEW HERO';$('err').textContent=''};setMode(false);
+$('loginBtn').onclick=()=>auth(regMode?'register':'login');$('regBtn').onclick=()=>setMode(!regMode);$('pw').onkeydown=e=>{if(e.key==='Enter')auth(regMode?'register':'login')};
 sock.on('disconnect',()=>{$('login').style.display='flex';$('hud').style.display='none';$('err').textContent='Connection lost. Reload the page to reconnect.'});
 const esc=t=>String(t).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'})[c]);
 function banner(t,sub=''){const b=$('banner');b.innerHTML=esc(t)+(sub?`<small>${esc(sub)}</small>`:'');b.classList.remove('on');void b.offsetWidth;b.classList.add('on');clearTimeout(banner.t);banner.t=setTimeout(()=>b.classList.remove('on'),2400)}
